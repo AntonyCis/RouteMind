@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RouteMind.Domain/RouteMind.Domain.csproj" />
+    <Project Path="src/RouteMind.Application/RouteMind.Application.csproj" />
+    <Project Path="src/RouteMind.Infrastructure/RouteMind.Infrastructure.csproj" />
+    <Project Path="src/RouteMind.Api/RouteMind.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RouteMind.Domain.UnitTests/RouteMind.Domain.UnitTests.csproj" />
+    <Project Path="tests/RouteMind.Application.UnitTests/RouteMind.Application.UnitTests.csproj" />
+    <Project Path="tests/RouteMind.IntegrationTests/RouteMind.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

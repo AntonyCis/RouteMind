@@ -1,0 +1,64 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: RouteMind - Serverless Logistics & Delivery API (.NET 11 on AWS Lambda)
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: dotnet8 # Will map to custom runtime / dotnet11 native AOT or container
+    Environment:
+      Variables:
+        ASPNETCORE_ENVIRONMENT: Production
+
+Resources:
+  RouteMindHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+          - X-Tenant-ID
+
+  RouteMindFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../../src/RouteMind.Api/
+      Handler: RouteMind.Api
+      Events:
+        ProxyApiRoot:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RouteMindHttpApi
+            Path: /
+            Method: ANY
+        ProxyApiGreedy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref RouteMindHttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+  DeliveryProofsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "routemind-proofs-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+Outputs:
+  ApiEndpoint:
+    Description: HTTP API endpoint URL
+    Value: !Sub "https://${RouteMindHttpApi}.execute-api.${AWS::Region}.amazonaws.com"

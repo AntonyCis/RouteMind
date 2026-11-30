@@ -1,0 +1,60 @@
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
+
+export interface Vehicle {
+  id: string;
+  plateNumber: string;
+  model: string;
+  maxWeightKg: number;
+  maxVolumeM3: number;
+  status: 'Available' | 'InRoute' | 'Maintenance' | 'Inactive';
+}
+
+export interface Driver {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  licenseNumber: string;
+  status: 'Available' | 'OnDuty' | 'OnBreak' | 'OffDuty';
+}
+
+export interface DeliveryOrder {
+  id: string;
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  latitude: number;
+  longitude: number;
+  weightKg: number;
+  volumeM3: number;
+  status: 'Pending' | 'Assigned' | 'InTransit' | 'Delivered' | 'Failed';
+}
+
+export interface RouteStop {
+  id: string;
+  deliveryOrderId: string;
+  sequence: number;
+  latitude: number;
+  longitude: number;
+  status: 'Pending' | 'Delivered' | 'Failed';
+  order?: DeliveryOrder;
+  signatureUrl?: string;
+  photoUrl?: string;
+  notes?: string;
+}
+
+export interface RoutePlan {
+  id: string;
+  name: string;
+  vehicleId: string;
+  driverId: string;
+  scheduledDateUtc: string;
+  status: 'Draft' | 'Scheduled' | 'InProgress' | 'Completed';
+  totalEstimatedDistanceKm: number;
+  totalEstimatedDurationMinutes: number;
+  stops: RouteStop[];
+}
