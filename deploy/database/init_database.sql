@@ -212,3 +212,68 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130224530_AddTenantUsersAndTaxId') THEN
+    ALTER TABLE "Tenants" ALTER COLUMN "ContactEmail" TYPE character varying(200);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130224530_AddTenantUsersAndTaxId') THEN
+    ALTER TABLE "Tenants" ADD "TaxId" character varying(30) NOT NULL DEFAULT '';
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130224530_AddTenantUsersAndTaxId') THEN
+    CREATE TABLE "Users" (
+        "Id" uuid NOT NULL,
+        "TenantId" uuid NOT NULL,
+        "Email" character varying(200) NOT NULL,
+        "PasswordHash" character varying(500) NOT NULL,
+        "FullName" character varying(150) NOT NULL,
+        "Role" integer NOT NULL,
+        "IsActive" boolean NOT NULL,
+        "CreatedAtUtc" timestamp with time zone NOT NULL,
+        "UpdatedAtUtc" timestamp with time zone,
+        "IsDeleted" boolean NOT NULL,
+        CONSTRAINT "PK_Users" PRIMARY KEY ("Id")
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130224530_AddTenantUsersAndTaxId') THEN
+    CREATE UNIQUE INDEX "IX_Tenants_TaxId" ON "Tenants" ("TaxId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130224530_AddTenantUsersAndTaxId') THEN
+    CREATE UNIQUE INDEX "IX_Users_Email" ON "Users" ("Email");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130224530_AddTenantUsersAndTaxId') THEN
+    CREATE INDEX "IX_Users_TenantId" ON "Users" ("TenantId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261130224530_AddTenantUsersAndTaxId') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261130224530_AddTenantUsersAndTaxId', '11.0.0');
+    END IF;
+END $EF$;
+COMMIT;
+

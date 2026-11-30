@@ -1,5 +1,6 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using RouteMind.Application.Modules.Auth.Services;
 using RouteMind.Application.Modules.Fleet.Services;
 using RouteMind.Application.Modules.Orders.Services;
 using RouteMind.Application.Modules.Routing.Services;
@@ -15,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderService, OrderService>();
         services.AddSingleton<IRouteOptimizer, NearestNeighbor2OptOptimizer>();
         services.AddScoped<IRoutingService, RoutingService>();
+        services.AddScoped<IAuthService, AuthService>();
 
         return services;
     }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Layers, ShieldCheck, Database, RefreshCw } from 'lucide-react';
+import { Smartphone, Layers, ShieldCheck, Database, RefreshCw, Building2, LogOut, UserCheck } from 'lucide-react';
 import type { Vehicle, Driver, DeliveryOrder, RoutePlan, RouteStop } from './types';
 import {
   INITIAL_VEHICLES,
@@ -7,9 +7,10 @@ import {
   INITIAL_ORDERS,
   DEPOT_COORDINATES
 } from './mockData';
-import { api, DEFAULT_TENANT_ID } from './services/api';
+import { api, authStorage } from './services/api';
 import { DispatchDashboard } from './components/DispatchDashboard';
 import { DriverApp } from './components/DriverApp';
+import { AuthModal } from './components/AuthModal';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'dispatch' | 'driver'>('dispatch');
@@ -19,6 +20,12 @@ export const App: React.FC = () => {
   const [activeRoute, setActiveRoute] = useState<RoutePlan | null>(null);
   const [isApiOnline, setIsApiOnline] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+
+  // Datos de sesión activa
+  const [activeTenantName, setActiveTenantName] = useState<string>(authStorage.getActiveTenantName());
+  const [activeUserName, setActiveUserName] = useState<string>(authStorage.getActiveUserName());
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(authStorage.isAuthenticated());
 
   // Cargar datos iniciales desde la API de .NET 11
   const loadInitialData = async () => {
@@ -43,6 +50,21 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadInitialData();
   }, []);
+
+  const handleAuthSuccess = () => {
+    setActiveTenantName(authStorage.getActiveTenantName());
+    setActiveUserName(authStorage.getActiveUserName());
+    setIsAuthenticated(authStorage.isAuthenticated());
+    loadInitialData();
+  };
+
+  const handleLogout = () => {
+    authStorage.clearSession();
+    setActiveTenantName(authStorage.getActiveTenantName());
+    setActiveUserName(authStorage.getActiveUserName());
+    setIsAuthenticated(false);
+    loadInitialData();
+  };
 
   const handleSeedDatabase = async () => {
     setIsLoading(true);
@@ -72,11 +94,9 @@ export const App: React.FC = () => {
       orderIds: selectedOrders.map((o) => o.id)
     };
 
-    // 1. Intentar llamar a la API real de .NET 11
     const serverRoute = await api.optimizeRoute(payload);
 
     if (serverRoute) {
-      // Re-enlazar información de la orden en cada parada
       const stopsWithOrders: RouteStop[] = serverRoute.stops.map((s) => ({
         ...s,
         order: selectedOrders.find((o) => o.id === s.deliveryOrderId)
@@ -93,7 +113,6 @@ export const App: React.FC = () => {
         )
       );
     } else {
-      // 2. Fallback local si el backend no está corriendo
       runLocalOptimization(vehicleId, driverId, selectedOrders);
     }
 
@@ -171,10 +190,8 @@ export const App: React.FC = () => {
   ) => {
     if (!activeRoute) return;
 
-    // Notificar al backend si está conectado
     await api.completeStopDelivery(activeRoute.id, stopId, proof);
 
-    // Actualizar estado local
     const updatedStops = activeRoute.stops.map((s) =>
       s.id === stopId
         ? {
@@ -211,7 +228,7 @@ export const App: React.FC = () => {
           <div className="brand-logo">RM</div>
           <div>
             <h1 className="brand-name">RouteMind</h1>
-            <span className="brand-tagline">Logística SaaS • .NET 11 + AWS</span>
+            <span className="brand-tagline">Logística SaaS • Multi-Tenant • .NET 11</span>
           </div>
         </div>
 
@@ -233,7 +250,7 @@ export const App: React.FC = () => {
           </button>
         </div>
 
-        {/* Info del Tenant y Backend */}
+        {/* Info del Tenant y Sesión */}
         <div className="navbar-info">
           <button
             type="button"
@@ -253,14 +270,42 @@ export const App: React.FC = () => {
             <RefreshCw size={13} className={isLoading ? 'spin' : ''} />
           </button>
 
-          <div className="tenant-badge">
+          {/* Badge del Tenant / Botón de Autenticación */}
+          <div
+            className="tenant-badge cursor-pointer"
+            onClick={() => setIsAuthModalOpen(true)}
+            title="Haz clic para cambiar de empresa o registrar una nueva"
+          >
             <ShieldCheck size={14} className="text-emerald" />
-            <span>ID: {DEFAULT_TENANT_ID.slice(0, 8)}...</span>
+            <span>{activeTenantName}</span>
           </div>
+
+          {isAuthenticated ? (
+            <div className="user-profile-badge">
+              <UserCheck size={13} className="text-primary" />
+              <span>{activeUserName}</span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="btn-logout"
+                title="Cerrar Sesión"
+              >
+                <LogOut size={12} />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsAuthModalOpen(true)}
+              className="btn-login-open"
+            >
+              <Building2 size={13} /> Registro / Acceso
+            </button>
+          )}
 
           <div className="backend-badge">
             <span className={`status-dot ${isApiOnline ? 'dot-online' : 'dot-offline'}`}></span>
-            <span>{isApiOnline ? '.NET 11 API: Conectada' : 'Modo Local'}</span>
+            <span>{isApiOnline ? '.NET 11 Online' : 'Modo Local'}</span>
           </div>
         </div>
       </header>
@@ -295,6 +340,13 @@ export const App: React.FC = () => {
           </div>
         )}
       </main>
+
+      {/* Modal de Registro de Empresas SaaS / Login */}
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        onSuccess={handleAuthSuccess}
+      />
     </div>
   );
 };

@@ -58,3 +58,28 @@ export interface RoutePlan {
   totalEstimatedDurationMinutes: number;
   stops: RouteStop[];
 }
+
+export interface AuthResponse {
+  accessToken: string;
+  expiresAtUtc: string;
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  userId: string;
+  userEmail: string;
+  fullName: string;
+  role: string;
+}
+
+export interface RegisterTenantPayload {
+  companyName: string;
+  taxId: string;
+  contactEmail: string;
+  adminFullName: string;
+  password: string;
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}

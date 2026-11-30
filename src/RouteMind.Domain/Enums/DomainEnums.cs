@@ -34,3 +34,10 @@ public enum RouteStatus
     Completed = 3,
     Cancelled = 4
 }
+
+public enum UserRole
+{
+    Admin = 0,
+    Dispatcher = 1,
+    Driver = 2
+}

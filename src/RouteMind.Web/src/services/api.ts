@@ -1,4 +1,13 @@
-import type { Vehicle, Driver, DeliveryOrder, RoutePlan, RouteStop } from '../types';
+import type {
+  Vehicle,
+  Driver,
+  DeliveryOrder,
+  RoutePlan,
+  RouteStop,
+  AuthResponse,
+  RegisterTenantPayload,
+  LoginPayload
+} from '../types';
 import {
   INITIAL_VEHICLES,
   INITIAL_DRIVERS,
@@ -8,13 +17,89 @@ import {
 const API_BASE_URL = '/api/v1';
 export const DEFAULT_TENANT_ID = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 
-const getHeaders = () => ({
-  'Content-Type': 'application/json',
-  'X-Tenant-Id': DEFAULT_TENANT_ID
-});
+// Gestión de sesión en localStorage
+export const authStorage = {
+  getToken: () => localStorage.getItem('routemind_token'),
+  setSession: (auth: AuthResponse) => {
+    localStorage.setItem('routemind_token', auth.accessToken);
+    localStorage.setItem('routemind_tenant_id', auth.tenantId);
+    localStorage.setItem('routemind_tenant_name', auth.tenantName);
+    localStorage.setItem('routemind_user_name', auth.fullName);
+    localStorage.setItem('routemind_user_email', auth.userEmail);
+    localStorage.setItem('routemind_user_role', auth.role);
+  },
+  clearSession: () => {
+    localStorage.removeItem('routemind_token');
+    localStorage.removeItem('routemind_tenant_id');
+    localStorage.removeItem('routemind_tenant_name');
+    localStorage.removeItem('routemind_user_name');
+    localStorage.removeItem('routemind_user_email');
+    localStorage.removeItem('routemind_user_role');
+  },
+  getActiveTenantId: () => localStorage.getItem('routemind_tenant_id') || DEFAULT_TENANT_ID,
+  getActiveTenantName: () => localStorage.getItem('routemind_tenant_name') || 'Logística Express SAC',
+  getActiveUserName: () => localStorage.getItem('routemind_user_name') || 'Admin Demo',
+  isAuthenticated: () => Boolean(localStorage.getItem('routemind_token'))
+};
+
+const getHeaders = () => {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Tenant-Id': authStorage.getActiveTenantId()
+  };
+
+  const token = authStorage.getToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  return headers;
+};
 
 export const api = {
-  // 1. Verificación de salud de la API
+  // 1. Autenticación & Registro de Tenants
+  async registerTenant(payload: RegisterTenantPayload): Promise<{ success: boolean; data?: AuthResponse; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/register-tenant`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        const errorMsg = data.error || (data.errors ? Object.values(data.errors).flat().join(', ') : 'Error en el registro');
+        return { success: false, error: errorMsg };
+      }
+
+      authStorage.setSession(data);
+      return { success: true, data };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Error de conexión con el servidor' };
+    }
+  },
+
+  async login(payload: LoginPayload): Promise<{ success: boolean; data?: AuthResponse; error?: string }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        return { success: false, error: data.error || 'Credenciales incorrectas' };
+      }
+
+      authStorage.setSession(data);
+      return { success: true, data };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Error de conexión con el servidor' };
+    }
+  },
+
+  // 2. Verificación de salud de la API
   async checkHealth(): Promise<{ isOnline: boolean; version?: string }> {
     try {
       const res = await fetch('/', { method: 'GET' });
@@ -26,7 +111,7 @@ export const api = {
     }
   },
 
-  // 2. Poblar base de datos inicial
+  // 3. Poblar base de datos inicial
   async seedDatabase(): Promise<boolean> {
     try {
       const res = await fetch(`${API_BASE_URL}/seed`, {
@@ -34,13 +119,12 @@ export const api = {
         headers: getHeaders()
       });
       return res.ok;
-    } catch (e) {
-      console.warn('Backend offline, usando datos locales:', e);
+    } catch {
       return false;
     }
   },
 
-  // 3. Flota de Vehículos
+  // 4. Flota de Vehículos
   async getVehicles(): Promise<Vehicle[]> {
     try {
       const res = await fetch(`${API_BASE_URL}/fleet/vehicles`, {
@@ -55,7 +139,7 @@ export const api = {
     }
   },
 
-  // 4. Conductores
+  // 5. Conductores
   async getDrivers(): Promise<Driver[]> {
     try {
       const res = await fetch(`${API_BASE_URL}/fleet/drivers`, {
@@ -70,7 +154,7 @@ export const api = {
     }
   },
 
-  // 5. Pedidos de Entrega
+  // 6. Pedidos de Entrega
   async getOrders(): Promise<DeliveryOrder[]> {
     try {
       const res = await fetch(`${API_BASE_URL}/orders`, {
@@ -85,7 +169,7 @@ export const api = {
     }
   },
 
-  // 6. Optimizar Ruta con .NET 11 (2-Opt TSP)
+  // 7. Optimizar Ruta con .NET 11 (2-Opt TSP)
   async optimizeRoute(payload: {
     name: string;
     vehicleId: string;
@@ -111,7 +195,7 @@ export const api = {
     }
   },
 
-  // 7. Confirmar entrega en parada con Prueba PoD
+  // 8. Confirmar entrega en parada con Prueba PoD
   async completeStopDelivery(
     routeId: string,
     stopId: string,
@@ -124,21 +208,6 @@ export const api = {
         body: JSON.stringify(proof)
       });
       if (!res.ok) throw new Error('Error al confirmar entrega');
-      return await res.json();
-    } catch {
-      return null;
-    }
-  },
-
-  // 8. Generar URL prefirmada de AWS S3
-  async getPresignedUploadUrl(fileName: string, contentType: string, folder = 'proofs') {
-    try {
-      const res = await fetch(`${API_BASE_URL}/storage/upload-url`, {
-        method: 'POST',
-        headers: getHeaders(),
-        body: JSON.stringify({ fileName, contentType, folder })
-      });
-      if (!res.ok) throw new Error('Error al generar Presigned URL');
       return await res.json();
     } catch {
       return null;

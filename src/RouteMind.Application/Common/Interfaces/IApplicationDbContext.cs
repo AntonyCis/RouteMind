@@ -9,6 +9,7 @@ namespace RouteMind.Application.Common.Interfaces;
 public interface IApplicationDbContext
 {
     DbSet<Tenant> Tenants { get; }
+    DbSet<TenantUser> Users { get; }
     DbSet<Vehicle> Vehicles { get; }
     DbSet<Driver> Drivers { get; }
     DbSet<DeliveryOrder> Orders { get; }

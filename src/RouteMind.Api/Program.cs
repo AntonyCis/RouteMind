@@ -1,3 +1,6 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using RouteMind.Api.Endpoints;
 using RouteMind.Application;
 using RouteMind.Application.Common.Interfaces;
@@ -8,6 +11,29 @@ var builder = WebApplication.CreateBuilder(args);
 // Add layers
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// Add JWT Authentication
+var jwtSecret = builder.Configuration["Jwt:Secret"] ?? "RouteMind_Super_Secret_Key_For_Jwt_Auth_2026_Development_Key_Min_32_Bytes!";
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "RouteMind";
+var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "RouteMind-Clients";
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtIssuer,
+            ValidAudience = jwtAudience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
+            ClockSkew = TimeSpan.Zero
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 // Add API Explorer & CORS
 builder.Services.AddEndpointsApiExplorer();
@@ -25,6 +51,8 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 app.UseCors("AllowFrontend");
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/", (ICurrentTenantService tenantService) => Results.Ok(new
 {
@@ -40,6 +68,7 @@ app.MapGet("/", (ICurrentTenantService tenantService) => Results.Ok(new
 app.MapGet("/health", () => Results.Ok(new { status = "UP" }));
 
 // Map Modules
+app.MapAuthEndpoints();
 app.MapFleetEndpoints();
 app.MapOrderEndpoints();
 app.MapRoutingEndpoints();

@@ -23,7 +23,7 @@ public static class SeedEndpoints
             var tenant = await context.Tenants.FirstOrDefaultAsync(t => t.Id == DefaultTenantId, ct);
             if (tenant == null)
             {
-                tenant = new Tenant("Logística Express Perú SAC", "logistica-express", "operaciones@logisticaexpress.pe");
+                tenant = new Tenant("Logística Express Perú SAC", "logistica-express", "20601234567", "operaciones@logisticaexpress.pe");
                 // Forzar el Id conocido
                 typeof(RouteMind.Domain.Common.BaseEntity)
                     .GetProperty("Id")?

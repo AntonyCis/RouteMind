@@ -24,6 +24,7 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     }
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantUser> Users => Set<TenantUser>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<Driver> Drivers => Set<Driver>();
     public DbSet<DeliveryOrder> Orders => Set<DeliveryOrder>();
@@ -91,7 +92,21 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
             builder.HasKey(t => t.Id);
             builder.Property(t => t.Name).HasMaxLength(150).IsRequired();
             builder.Property(t => t.Slug).HasMaxLength(60).IsRequired();
+            builder.Property(t => t.TaxId).HasMaxLength(30).IsRequired();
+            builder.Property(t => t.ContactEmail).HasMaxLength(200);
             builder.HasIndex(t => t.Slug).IsUnique();
+            builder.HasIndex(t => t.TaxId).IsUnique();
+        });
+
+        // Configuración de TenantUser
+        modelBuilder.Entity<TenantUser>(builder =>
+        {
+            builder.HasKey(u => u.Id);
+            builder.Property(u => u.Email).HasMaxLength(200).IsRequired();
+            builder.Property(u => u.PasswordHash).HasMaxLength(500).IsRequired();
+            builder.Property(u => u.FullName).HasMaxLength(150).IsRequired();
+            builder.HasIndex(u => u.Email).IsUnique();
+            builder.HasIndex(u => u.TenantId);
         });
 
         // Configuración de Vehicle
