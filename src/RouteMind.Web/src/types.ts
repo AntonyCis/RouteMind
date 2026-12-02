@@ -45,6 +45,9 @@ export interface RouteStop {
   signatureUrl?: string;
   photoUrl?: string;
   notes?: string;
+  orderCode?: string;
+  customerName?: string;
+  deliveryAddress?: string;
 }
 
 export interface RoutePlan {
@@ -53,10 +56,13 @@ export interface RoutePlan {
   vehicleId: string;
   driverId: string;
   scheduledDateUtc: string;
-  status: 'Draft' | 'Scheduled' | 'InProgress' | 'Completed';
+  status: 'Draft' | 'Scheduled' | 'InProgress' | 'Completed' | 'Cancelled';
   totalEstimatedDistanceKm: number;
   totalEstimatedDurationMinutes: number;
   stops: RouteStop[];
+  createdAtUtc?: string;
+  vehiclePlate?: string;
+  driverName?: string;
 }
 
 export interface AuthResponse {

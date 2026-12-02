@@ -247,5 +247,41 @@ export const api = {
     } catch {
       return null;
     }
+  },
+
+  // 9. Historial y Seguimiento de Rutas
+  async getRoutes(filters?: { status?: string; driverId?: string; vehicleId?: string }): Promise<RoutePlan[] | null> {
+    try {
+      const params = new URLSearchParams();
+      if (filters?.status) params.append('status', filters.status);
+      if (filters?.driverId) params.append('driverId', filters.driverId);
+      if (filters?.vehicleId) params.append('vehicleId', filters.vehicleId);
+
+      const query = params.toString();
+      const url = query ? `${API_BASE_URL}/routes?${query}` : `${API_BASE_URL}/routes`;
+
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: getHeaders()
+      });
+      if (!res.ok) throw new Error('Error al obtener rutas');
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
+
+  async updateRouteStatus(routeId: string, status: RoutePlan['status']): Promise<RoutePlan | null> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/routes/${routeId}/status`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify({ status })
+      });
+      if (!res.ok) throw new Error('Error al actualizar estado de la ruta');
+      return await res.json();
+    } catch {
+      return null;
+    }
   }
 };

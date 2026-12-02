@@ -94,8 +94,8 @@ export const MapComponent: React.FC<MapComponentProps> = ({ stops, activeStopId,
 
       const marker = L.marker(stopLatLng, { icon: stopIcon }).addTo(layerGroup);
 
-      const customer = stop.order?.customerName || `Parada #${stop.sequence}`;
-      const address = stop.order?.deliveryAddress || '';
+      const customer = stop.order?.customerName || stop.customerName || `Parada #${stop.sequence}`;
+      const address = stop.order?.deliveryAddress || stop.deliveryAddress || '';
       const statusBadge = isDelivered
         ? '<span style="color:#10b981;font-weight:bold;">Entregado</span>'
         : '<span style="color:#3b82f6;font-weight:bold;">Pendiente</span>';

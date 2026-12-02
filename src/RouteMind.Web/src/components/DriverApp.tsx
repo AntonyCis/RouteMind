@@ -116,8 +116,8 @@ export const DriverApp: React.FC<DriverAppProps> = ({ route, onCompleteStop }) =
                     {isDelivered ? <CheckCircle size={16} /> : stop.sequence}
                   </div>
                   <div className="stop-title-area">
-                    <span className="stop-customer-name">{order?.customerName}</span>
-                    <span className="stop-code">{order?.orderCode}</span>
+                    <span className="stop-customer-name">{order?.customerName || stop.customerName || `Parada #${stop.sequence}`}</span>
+                    <span className="stop-code">{order?.orderCode || stop.orderCode || ''}</span>
                   </div>
                   {isDelivered && (
                     <span className="badge-done">
@@ -129,13 +129,15 @@ export const DriverApp: React.FC<DriverAppProps> = ({ route, onCompleteStop }) =
                 <div className="stop-body">
                   <div className="stop-address">
                     <MapPin size={14} className="icon-subtle" />
-                    <span>{order?.deliveryAddress}</span>
+                    <span>{order?.deliveryAddress || stop.deliveryAddress || `${stop.latitude.toFixed(4)}, ${stop.longitude.toFixed(4)}`}</span>
                   </div>
 
-                  <div className="stop-specs-row">
-                    <span>📦 {order?.weightKg} kg</span>
-                    <span>📐 {order?.volumeM3} m³</span>
-                  </div>
+                  {order && (
+                    <div className="stop-specs-row">
+                      <span>📦 {order.weightKg} kg</span>
+                      <span>📐 {order.volumeM3} m³</span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Acciones de la parada */}
@@ -174,7 +176,7 @@ export const DriverApp: React.FC<DriverAppProps> = ({ route, onCompleteStop }) =
               <div className="modal-header">
                 <div>
                   <h4 className="modal-title">Confirmar Parada #{activeStopModal.sequence}</h4>
-                  <span className="modal-subtitle">{activeStopModal.order?.customerName}</span>
+                  <span className="modal-subtitle">{activeStopModal.order?.customerName || activeStopModal.customerName}</span>
                 </div>
                 <button
                   type="button"

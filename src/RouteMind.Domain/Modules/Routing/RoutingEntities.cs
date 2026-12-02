@@ -43,6 +43,12 @@ public class RoutePlan : BaseEntity, IMultiTenantEntity
         MarkAsUpdated();
     }
 
+    public void UpdateStatus(RouteStatus newStatus)
+    {
+        Status = newStatus;
+        MarkAsUpdated();
+    }
+
     public void AddStop(RouteStop stop)
     {
         _stops.Add(stop);

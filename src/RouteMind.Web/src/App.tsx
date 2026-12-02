@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Layers, ShieldCheck, Database, RefreshCw, Building2, LogOut, UserCheck } from 'lucide-react';
+import { Smartphone, Layers, History, ShieldCheck, Database, RefreshCw, Building2, LogOut, UserCheck } from 'lucide-react';
 import type { Vehicle, Driver, DeliveryOrder, RoutePlan, RouteStop, CreateOrderPayload } from './types';
 import {
   INITIAL_VEHICLES,
@@ -10,15 +10,17 @@ import {
 import { api, authStorage } from './services/api';
 import { DispatchDashboard } from './components/DispatchDashboard';
 import { DriverApp } from './components/DriverApp';
+import { RouteHistoryView } from './components/RouteHistoryView';
 import { AuthModal } from './components/AuthModal';
 import { BulkImportModal } from './components/BulkImportModal';
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'dispatch' | 'driver'>('dispatch');
+  const [activeTab, setActiveTab] = useState<'dispatch' | 'history' | 'driver'>('dispatch');
   const [vehicles, setVehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
   const [drivers, setDrivers] = useState<Driver[]>(INITIAL_DRIVERS);
   const [orders, setOrders] = useState<DeliveryOrder[]>(INITIAL_ORDERS);
   const [activeRoute, setActiveRoute] = useState<RoutePlan | null>(null);
+  const [routeHistory, setRouteHistory] = useState<RoutePlan[]>([]);
   const [isApiOnline, setIsApiOnline] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
@@ -36,17 +38,54 @@ export const App: React.FC = () => {
     setIsApiOnline(health.isOnline);
 
     if (health.isOnline) {
-      const [fetchedVehicles, fetchedDrivers, fetchedOrders] = await Promise.all([
+      const [fetchedVehicles, fetchedDrivers, fetchedOrders, fetchedRoutes] = await Promise.all([
         api.getVehicles(),
         api.getDrivers(),
-        api.getOrders()
+        api.getOrders(),
+        api.getRoutes()
       ]);
 
       setVehicles(fetchedVehicles);
       setDrivers(fetchedDrivers);
       setOrders(fetchedOrders);
+      if (fetchedRoutes) {
+        setRouteHistory(fetchedRoutes);
+      }
     }
     setIsLoading(false);
+  };
+
+  const handleRefreshRoutes = async (filters?: { status?: string; driverId?: string; vehicleId?: string }) => {
+    setIsLoading(true);
+    const fetchedRoutes = await api.getRoutes(filters);
+    if (fetchedRoutes) {
+      setRouteHistory(fetchedRoutes);
+    }
+    setIsLoading(false);
+  };
+
+  const handleReopenRoute = (route: RoutePlan, targetTab: 'dispatch' | 'driver') => {
+    setActiveRoute(route);
+    setActiveTab(targetTab);
+  };
+
+  const handleUpdateRouteStatus = async (routeId: string, newStatus: RoutePlan['status']) => {
+    setIsLoading(true);
+    const updated = await api.updateRouteStatus(routeId, newStatus);
+
+    setRouteHistory((prev) =>
+      prev.map((r) => (r.id === routeId ? (updated ? { ...r, status: updated.status } : { ...r, status: newStatus }) : r))
+    );
+
+    if (activeRoute?.id === routeId) {
+      setActiveRoute((prev) => (prev ? { ...prev, status: updated?.status || newStatus } : null));
+    }
+
+    if (updated) {
+      await loadInitialData();
+    } else {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -124,10 +163,13 @@ export const App: React.FC = () => {
         order: selectedOrders.find((o) => o.id === s.deliveryOrderId)
       }));
 
-      setActiveRoute({
+      const enrichedRoute = {
         ...serverRoute,
         stops: stopsWithOrders
-      });
+      };
+
+      setActiveRoute(enrichedRoute);
+      setRouteHistory((prev) => [enrichedRoute, ...prev.filter((r) => r.id !== enrichedRoute.id)]);
 
       setOrders((prev) =>
         prev.map((o) =>
@@ -185,11 +227,16 @@ export const App: React.FC = () => {
       order: o
     }));
 
+    const vehicle = vehicles.find((v) => v.id === vehicleId);
+    const driver = drivers.find((d) => d.id === driverId);
+
     const newRoute: RoutePlan = {
       id: `route-${Date.now()}`,
       name: `Ruta Óptima del Día (${ordered.length} entregas)`,
       vehicleId,
       driverId,
+      vehiclePlate: vehicle?.plateNumber,
+      driverName: driver ? `${driver.firstName} ${driver.lastName}` : undefined,
       scheduledDateUtc: new Date().toISOString(),
       status: 'Scheduled',
       totalEstimatedDistanceKm: Number(totalKm),
@@ -198,6 +245,7 @@ export const App: React.FC = () => {
     };
 
     setActiveRoute(newRoute);
+    setRouteHistory((prev) => [newRoute, ...prev]);
 
     setOrders((prev) =>
       prev.map((o) =>
@@ -227,11 +275,19 @@ export const App: React.FC = () => {
     );
 
     const completedStop = activeRoute.stops.find((s) => s.id === stopId);
+    const allDelivered = updatedStops.every((s) => s.status === 'Delivered');
+    const nextRouteStatus: RoutePlan['status'] = allDelivered ? 'Completed' : 'InProgress';
 
-    setActiveRoute({
+    const updatedRoute: RoutePlan = {
       ...activeRoute,
+      status: nextRouteStatus,
       stops: updatedStops
-    });
+    };
+
+    setActiveRoute(updatedRoute);
+    setRouteHistory((prev) =>
+      prev.map((r) => (r.id === updatedRoute.id ? updatedRoute : r))
+    );
 
     if (completedStop?.deliveryOrderId) {
       setOrders((prev) =>
@@ -245,7 +301,7 @@ export const App: React.FC = () => {
   return (
     <div className="app-container">
       {/* Barra de Navegación Principal */}
-      <header className="navbar">
+      <header className="navbar no-print">
         <div className="navbar-brand">
           <div className="brand-logo">RM</div>
           <div>
@@ -254,7 +310,7 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Switcher de Modos: Despacho Web vs Conductor Móvil */}
+        {/* Switcher de Modos: Despacho Web vs Historial vs Conductor Móvil */}
         <div className="mode-switcher">
           <button
             type="button"
@@ -265,10 +321,22 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => {
+              setActiveTab('history');
+              if (isApiOnline) {
+                handleRefreshRoutes();
+              }
+            }}
+            className={`mode-btn ${activeTab === 'history' ? 'mode-active' : ''}`}
+          >
+            <History size={16} /> Historial y Rutas ({routeHistory.length})
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('driver')}
             className={`mode-btn ${activeTab === 'driver' ? 'mode-active' : ''}`}
           >
-            <Smartphone size={16} /> App Conductor (PWA Móvil)
+            <Smartphone size={16} /> App Conductor (PWA)
           </button>
         </div>
 
@@ -342,6 +410,18 @@ export const App: React.FC = () => {
             activeRoute={activeRoute}
             onOptimizeRoute={handleOptimizeRoute}
             onOpenBulkImport={() => setIsBulkModalOpen(true)}
+          />
+        ) : activeTab === 'history' ? (
+          <RouteHistoryView
+            routes={routeHistory}
+            vehicles={vehicles}
+            drivers={drivers}
+            orders={orders}
+            tenantName={activeTenantName}
+            isLoading={isLoading}
+            onRefreshRoutes={handleRefreshRoutes}
+            onReopenRoute={handleReopenRoute}
+            onUpdateRouteStatus={handleUpdateRouteStatus}
           />
         ) : activeRoute ? (
           <DriverApp route={activeRoute} onCompleteStop={handleCompleteStop} />

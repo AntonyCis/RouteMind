@@ -4,6 +4,7 @@ using RouteMind.Application.Common.Interfaces;
 using RouteMind.Application.Common.Models;
 using RouteMind.Application.Modules.Routing.DTOs;
 using RouteMind.Domain.Enums;
+using RouteMind.Domain.Modules.Orders;
 using RouteMind.Domain.Modules.Routing;
 using RouteMind.Domain.ValueObjects;
 
@@ -116,10 +117,19 @@ public class RoutingService : IRoutingService
         _context.RoutePlans.Add(routePlan);
         await _context.SaveChangesAsync(ct);
 
-        return Result<RoutePlanDto>.Success(MapToDto(routePlan));
+        var orderLookup = orders.ToDictionary(o => o.Id);
+        return Result<RoutePlanDto>.Success(MapToDto(
+            routePlan,
+            vehicle.PlateNumber,
+            $"{driver.FirstName} {driver.LastName}",
+            orderLookup));
     }
 
-    public async Task<Result<IReadOnlyList<RoutePlanDto>>> GetRoutePlansAsync(RouteStatus? statusFilter = null, CancellationToken ct = default)
+    public async Task<Result<IReadOnlyList<RoutePlanDto>>> GetRoutePlansAsync(
+        RouteStatus? statusFilter = null,
+        Guid? driverId = null,
+        Guid? vehicleId = null,
+        CancellationToken ct = default)
     {
         var query = _context.RoutePlans
             .Include(r => r.Stops)
@@ -130,11 +140,22 @@ public class RoutingService : IRoutingService
             query = query.Where(r => r.Status == statusFilter.Value);
         }
 
+        if (driverId.HasValue)
+        {
+            query = query.Where(r => r.DriverId == driverId.Value);
+        }
+
+        if (vehicleId.HasValue)
+        {
+            query = query.Where(r => r.VehicleId == vehicleId.Value);
+        }
+
         var plans = await query
             .OrderByDescending(r => r.CreatedAtUtc)
             .ToListAsync(ct);
 
-        return Result<IReadOnlyList<RoutePlanDto>>.Success(plans.Select(MapToDto).ToList());
+        var enriched = await EnrichRoutePlansAsync(plans, ct);
+        return Result<IReadOnlyList<RoutePlanDto>>.Success(enriched);
     }
 
     public async Task<Result<RoutePlanDto>> GetRoutePlanByIdAsync(Guid id, CancellationToken ct = default)
@@ -149,7 +170,52 @@ public class RoutingService : IRoutingService
             return Result<RoutePlanDto>.Failure($"Plan de ruta con ID '{id}' no encontrado.");
         }
 
-        return Result<RoutePlanDto>.Success(MapToDto(plan));
+        var enriched = await EnrichRoutePlansAsync(new[] { plan }, ct);
+        return Result<RoutePlanDto>.Success(enriched[0]);
+    }
+
+    public async Task<Result<RoutePlanDto>> UpdateRouteStatusAsync(Guid routePlanId, RouteStatus newStatus, CancellationToken ct = default)
+    {
+        var plan = await _context.RoutePlans
+            .Include(r => r.Stops)
+            .FirstOrDefaultAsync(r => r.Id == routePlanId, ct);
+
+        if (plan == null)
+        {
+            return Result<RoutePlanDto>.Failure($"Plan de ruta con ID '{routePlanId}' no encontrado.");
+        }
+
+        plan.UpdateStatus(newStatus);
+
+        if (newStatus == RouteStatus.Completed || newStatus == RouteStatus.Cancelled)
+        {
+            await ReleaseResourcesAsync(plan, ct);
+        }
+
+        if (newStatus == RouteStatus.Cancelled)
+        {
+            var pendingStopOrderIds = plan.Stops
+                .Where(s => s.Status != OrderStatus.Delivered)
+                .Select(s => s.DeliveryOrderId)
+                .ToList();
+
+            if (pendingStopOrderIds.Count > 0)
+            {
+                var orders = await _context.Orders
+                    .Where(o => pendingStopOrderIds.Contains(o.Id))
+                    .ToListAsync(ct);
+
+                foreach (var order in orders)
+                {
+                    order.UpdateStatus(OrderStatus.Pending);
+                }
+            }
+        }
+
+        await _context.SaveChangesAsync(ct);
+
+        var enriched = await EnrichRoutePlansAsync(new[] { plan }, ct);
+        return Result<RoutePlanDto>.Success(enriched[0]);
     }
 
     public async Task<Result<RouteStopDto>> CompleteStopDeliveryAsync(
@@ -183,29 +249,77 @@ public class RoutingService : IRoutingService
         stop.CompleteDelivery(proof);
         order.UpdateStatus(OrderStatus.Delivered);
 
-        // Si todas las paradas fueron completadas, marcar la ruta como completada y liberar recursos
+        // Actualizar estado del plan de ruta y liberar recursos cuando se complete
         bool allCompleted = plan.Stops.All(s => s.Status == OrderStatus.Delivered);
         if (allCompleted)
         {
-            if (plan.VehicleId.HasValue)
-            {
-                var vehicle = await _context.Vehicles.FirstOrDefaultAsync(v => v.Id == plan.VehicleId.Value, ct);
-                vehicle?.UpdateStatus(VehicleStatus.Available);
-            }
-
-            if (plan.DriverId.HasValue)
-            {
-                var driver = await _context.Drivers.FirstOrDefaultAsync(d => d.Id == plan.DriverId.Value, ct);
-                driver?.UpdateStatus(DriverStatus.Available);
-            }
+            plan.UpdateStatus(RouteStatus.Completed);
+            await ReleaseResourcesAsync(plan, ct);
+        }
+        else if (plan.Status == RouteStatus.Scheduled || plan.Status == RouteStatus.Draft)
+        {
+            plan.UpdateStatus(RouteStatus.InProgress);
         }
 
         await _context.SaveChangesAsync(ct);
 
-        return Result<RouteStopDto>.Success(MapStopToDto(stop));
+        return Result<RouteStopDto>.Success(MapStopToDto(stop, order));
     }
 
-    private static RoutePlanDto MapToDto(RoutePlan r) =>
+    private async Task ReleaseResourcesAsync(RoutePlan plan, CancellationToken ct)
+    {
+        if (plan.VehicleId.HasValue)
+        {
+            var vehicle = await _context.Vehicles.FirstOrDefaultAsync(v => v.Id == plan.VehicleId.Value, ct);
+            vehicle?.UpdateStatus(VehicleStatus.Available);
+        }
+
+        if (plan.DriverId.HasValue)
+        {
+            var driver = await _context.Drivers.FirstOrDefaultAsync(d => d.Id == plan.DriverId.Value, ct);
+            driver?.UpdateStatus(DriverStatus.Available);
+        }
+    }
+
+    private async Task<List<RoutePlanDto>> EnrichRoutePlansAsync(IReadOnlyCollection<RoutePlan> plans, CancellationToken ct)
+    {
+        if (plans.Count == 0)
+        {
+            return new List<RoutePlanDto>();
+        }
+
+        var vehicleIds = plans.Where(p => p.VehicleId.HasValue).Select(p => p.VehicleId!.Value).Distinct().ToList();
+        var driverIds = plans.Where(p => p.DriverId.HasValue).Select(p => p.DriverId!.Value).Distinct().ToList();
+        var orderIds = plans.SelectMany(p => p.Stops).Select(s => s.DeliveryOrderId).Distinct().ToList();
+
+        var vehicles = await _context.Vehicles
+            .AsNoTracking()
+            .Where(v => vehicleIds.Contains(v.Id))
+            .ToDictionaryAsync(v => v.Id, v => v.PlateNumber, ct);
+
+        var drivers = await _context.Drivers
+            .AsNoTracking()
+            .Where(d => driverIds.Contains(d.Id))
+            .ToDictionaryAsync(d => d.Id, d => $"{d.FirstName} {d.LastName}", ct);
+
+        var orders = await _context.Orders
+            .AsNoTracking()
+            .Where(o => orderIds.Contains(o.Id))
+            .ToDictionaryAsync(o => o.Id, ct);
+
+        return plans.Select(plan =>
+        {
+            var plate = plan.VehicleId.HasValue && vehicles.TryGetValue(plan.VehicleId.Value, out var p) ? p : null;
+            var driverName = plan.DriverId.HasValue && drivers.TryGetValue(plan.DriverId.Value, out var dn) ? dn : null;
+            return MapToDto(plan, plate, driverName, orders);
+        }).ToList();
+    }
+
+    private static RoutePlanDto MapToDto(
+        RoutePlan r,
+        string? vehiclePlate,
+        string? driverName,
+        IReadOnlyDictionary<Guid, DeliveryOrder> ordersLookup) =>
         new(
             r.Id,
             r.TenantId,
@@ -216,11 +330,17 @@ public class RoutingService : IRoutingService
             r.Status,
             r.TotalEstimatedDistanceKm,
             r.TotalEstimatedDurationMinutes,
-            r.Stops.OrderBy(s => s.Sequence).Select(MapStopToDto).ToList(),
-            r.CreatedAtUtc
+            r.Stops.OrderBy(s => s.Sequence).Select(s =>
+            {
+                ordersLookup.TryGetValue(s.DeliveryOrderId, out var order);
+                return MapStopToDto(s, order);
+            }).ToList(),
+            r.CreatedAtUtc,
+            vehiclePlate,
+            driverName
         );
 
-    private static RouteStopDto MapStopToDto(RouteStop s) =>
+    private static RouteStopDto MapStopToDto(RouteStop s, DeliveryOrder? order = null) =>
         new(
             s.Id,
             s.RoutePlanId,
@@ -231,6 +351,9 @@ public class RoutingService : IRoutingService
             s.Status,
             s.Proof?.SignatureUrl,
             s.Proof?.PhotoUrl,
-            s.Proof?.Notes
+            s.Proof?.Notes,
+            order?.OrderCode,
+            order?.CustomerName,
+            order?.DeliveryAddress
         );
 }

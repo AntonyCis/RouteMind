@@ -26,13 +26,18 @@ public static class RoutingEndpoints
         .WithName("OptimizeRoute")
         .WithSummary("Generar y optimizar una ruta secuenciada con cálculo TSP y restricciones de carga");
 
-        group.MapGet("/", async (RouteStatus? status, IRoutingService service, CancellationToken ct) =>
+        group.MapGet("/", async (
+            RouteStatus? status,
+            Guid? driverId,
+            Guid? vehicleId,
+            IRoutingService service,
+            CancellationToken ct) =>
         {
-            var result = await service.GetRoutePlansAsync(status, ct);
+            var result = await service.GetRoutePlansAsync(status, driverId, vehicleId, ct);
             return Results.Ok(result.Value);
         })
         .WithName("GetRoutes")
-        .WithSummary("Listar planes de ruta de la empresa");
+        .WithSummary("Listar planes de ruta con filtros por estado, conductor o vehículo");
 
         group.MapGet("/{id:guid}", async (Guid id, IRoutingService service, CancellationToken ct) =>
         {
@@ -46,6 +51,23 @@ public static class RoutingEndpoints
         })
         .WithName("GetRouteById")
         .WithSummary("Obtener detalle de un plan de ruta y sus paradas ordenadas");
+
+        group.MapPatch("/{id:guid}/status", async (
+            Guid id,
+            UpdateRouteStatusRequest request,
+            IRoutingService service,
+            CancellationToken ct) =>
+        {
+            var result = await service.UpdateRouteStatusAsync(id, request.Status, ct);
+            if (!result.IsSuccess)
+            {
+                return Results.NotFound(new { error = result.Error });
+            }
+
+            return Results.Ok(result.Value);
+        })
+        .WithName("UpdateRouteStatus")
+        .WithSummary("Actualizar el estado de un plan de ruta");
 
         group.MapPost("/{routeId:guid}/stops/{stopId:guid}/complete", async (
             Guid routeId,

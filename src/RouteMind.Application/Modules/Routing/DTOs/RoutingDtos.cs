@@ -23,7 +23,10 @@ public record RouteStopDto(
     OrderStatus Status,
     string? SignatureUrl,
     string? PhotoUrl,
-    string? Notes
+    string? Notes,
+    string? OrderCode = null,
+    string? CustomerName = null,
+    string? DeliveryAddress = null
 );
 
 public record RoutePlanDto(
@@ -37,7 +40,9 @@ public record RoutePlanDto(
     double TotalEstimatedDistanceKm,
     double TotalEstimatedDurationMinutes,
     IReadOnlyList<RouteStopDto> Stops,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    string? VehiclePlate = null,
+    string? DriverName = null
 );
 
 public record CompleteDeliveryStopRequest(
@@ -45,3 +50,5 @@ public record CompleteDeliveryStopRequest(
     string? PhotoUrl,
     string? Notes
 );
+
+public record UpdateRouteStatusRequest(RouteStatus Status);
