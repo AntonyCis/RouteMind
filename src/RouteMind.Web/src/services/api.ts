@@ -6,7 +6,9 @@ import type {
   RouteStop,
   AuthResponse,
   RegisterTenantPayload,
-  LoginPayload
+  LoginPayload,
+  CreateOrderPayload,
+  BulkCreateOrdersResponse
 } from '../types';
 import {
   INITIAL_VEHICLES,
@@ -166,6 +168,39 @@ export const api = {
       return data.length > 0 ? data : INITIAL_ORDERS;
     } catch {
       return INITIAL_ORDERS;
+    }
+  },
+
+  async bulkCreateOrders(orders: CreateOrderPayload[]): Promise<{
+    success: boolean;
+    data?: BulkCreateOrdersResponse;
+    error?: string;
+    isOfflineFallback?: boolean;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/orders/bulk`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify({ orders })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        return { success: false, error: data.error || 'Error en la carga masiva de pedidos' };
+      }
+
+      return { success: true, data };
+    } catch {
+      return {
+        success: true,
+        isOfflineFallback: true,
+        data: {
+          totalReceived: orders.length,
+          totalImported: orders.length,
+          totalFailed: 0,
+          errors: []
+        }
+      };
     }
   },
 

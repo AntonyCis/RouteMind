@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Truck, Package, Zap, CheckCircle2, Clock, MapPin, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Truck, Package, Zap, CheckCircle2, Clock, MapPin, AlertTriangle, FileSpreadsheet } from 'lucide-react';
 import type { Vehicle, Driver, DeliveryOrder, RoutePlan, RouteStop } from '../types';
 import { MapComponent } from './MapComponent';
 
@@ -9,6 +9,7 @@ interface DispatchDashboardProps {
   orders: DeliveryOrder[];
   activeRoute: RoutePlan | null;
   onOptimizeRoute: (vehicleId: string, driverId: string, selectedOrders: DeliveryOrder[]) => void;
+  onOpenBulkImport: () => void;
 }
 
 export const DispatchDashboard: React.FC<DispatchDashboardProps> = ({
@@ -16,13 +17,31 @@ export const DispatchDashboard: React.FC<DispatchDashboardProps> = ({
   drivers,
   orders,
   activeRoute,
-  onOptimizeRoute
+  onOptimizeRoute,
+  onOpenBulkImport
 }) => {
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>(vehicles[0]?.id || '');
   const [selectedDriverId, setSelectedDriverId] = useState<string>(drivers[0]?.id || '');
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(
-    new Set(orders.map((o) => o.id))
+    new Set(orders.filter((o) => o.status === 'Pending').map((o) => o.id))
   );
+
+  // Sincronizar selección cuando cambian los datos desde la API o tras una carga masiva
+  useEffect(() => {
+    if (vehicles.length > 0 && !vehicles.some((v) => v.id === selectedVehicleId)) {
+      setSelectedVehicleId(vehicles[0].id);
+    }
+  }, [vehicles, selectedVehicleId]);
+
+  useEffect(() => {
+    if (drivers.length > 0 && !drivers.some((d) => d.id === selectedDriverId)) {
+      setSelectedDriverId(drivers[0].id);
+    }
+  }, [drivers, selectedDriverId]);
+
+  useEffect(() => {
+    setSelectedOrderIds(new Set(orders.filter((o) => o.status !== 'Delivered').map((o) => o.id)));
+  }, [orders]);
 
   const selectedVehicle = vehicles.find((v) => v.id === selectedVehicleId);
   const selectedDriver = drivers.find((d) => d.id === selectedDriverId);
@@ -157,10 +176,20 @@ export const DispatchDashboard: React.FC<DispatchDashboardProps> = ({
         {/* Lista de Pedidos a Entregar */}
         <div className="card">
           <div className="card-header-flex">
-            <h3 className="card-title">
+            <h3 className="card-title" style={{ marginBottom: 0 }}>
               <Package size={18} className="text-primary" /> Pedidos Disponibles
             </h3>
-            <span className="badge-count">{selectedOrdersList.length} seleccionados</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                onClick={onOpenBulkImport}
+                className="btn-import-excel"
+                title="Importar pedidos masivamente desde Excel o CSV"
+              >
+                <FileSpreadsheet size={13} /> Importar Excel/CSV
+              </button>
+              <span className="badge-count">{selectedOrdersList.length}</span>
+            </div>
           </div>
 
           <div className="order-list">

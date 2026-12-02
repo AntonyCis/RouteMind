@@ -78,7 +78,10 @@ public class OrderService : IOrderService
         var seenCodesInBatch = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // Obtener códigos existentes para evitar duplicados
-        var inputCodes = request.Orders.Select(o => o.OrderCode.Trim().ToUpperInvariant()).ToList();
+        var inputCodes = request.Orders
+            .Select(o => (o.OrderCode ?? string.Empty).Trim().ToUpperInvariant())
+            .Where(c => !string.IsNullOrEmpty(c))
+            .ToList();
         var existingCodes = await _context.Orders
             .Where(o => inputCodes.Contains(o.OrderCode))
             .Select(o => o.OrderCode)
@@ -89,7 +92,7 @@ public class OrderService : IOrderService
         for (int i = 0; i < request.Orders.Count; i++)
         {
             var item = request.Orders[i];
-            var code = item.OrderCode.Trim().ToUpperInvariant();
+            var code = (item.OrderCode ?? string.Empty).Trim().ToUpperInvariant();
 
             var validation = await _orderValidator.ValidateAsync(item, ct);
             if (!validation.IsValid)

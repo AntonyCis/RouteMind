@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Smartphone, Layers, ShieldCheck, Database, RefreshCw, Building2, LogOut, UserCheck } from 'lucide-react';
-import type { Vehicle, Driver, DeliveryOrder, RoutePlan, RouteStop } from './types';
+import type { Vehicle, Driver, DeliveryOrder, RoutePlan, RouteStop, CreateOrderPayload } from './types';
 import {
   INITIAL_VEHICLES,
   INITIAL_DRIVERS,
@@ -11,6 +11,7 @@ import { api, authStorage } from './services/api';
 import { DispatchDashboard } from './components/DispatchDashboard';
 import { DriverApp } from './components/DriverApp';
 import { AuthModal } from './components/AuthModal';
+import { BulkImportModal } from './components/BulkImportModal';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'dispatch' | 'driver'>('dispatch');
@@ -21,6 +22,7 @@ export const App: React.FC = () => {
   const [isApiOnline, setIsApiOnline] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [isBulkModalOpen, setIsBulkModalOpen] = useState<boolean>(false);
 
   // Datos de sesión activa
   const [activeTenantName, setActiveTenantName] = useState<string>(authStorage.getActiveTenantName());
@@ -71,6 +73,26 @@ export const App: React.FC = () => {
     await api.seedDatabase();
     await loadInitialData();
     setIsLoading(false);
+  };
+
+  const handleBulkImportSuccess = async (importedPayloads: CreateOrderPayload[], isOfflineFallback: boolean) => {
+    if (isOfflineFallback) {
+      const localOrders: DeliveryOrder[] = importedPayloads.map((p, idx) => ({
+        id: `local-${Date.now()}-${idx}`,
+        orderCode: p.orderCode,
+        customerName: p.customerName,
+        customerPhone: p.customerPhone,
+        deliveryAddress: p.deliveryAddress,
+        latitude: p.latitude,
+        longitude: p.longitude,
+        weightKg: p.weightKg,
+        volumeM3: p.volumeM3,
+        status: 'Pending'
+      }));
+      setOrders((prev) => [...localOrders, ...prev]);
+    } else {
+      await loadInitialData();
+    }
   };
 
   // Optimización de Ruta conectada al endpoint POST /api/v1/routes/optimize
@@ -319,6 +341,7 @@ export const App: React.FC = () => {
             orders={orders}
             activeRoute={activeRoute}
             onOptimizeRoute={handleOptimizeRoute}
+            onOpenBulkImport={() => setIsBulkModalOpen(true)}
           />
         ) : activeRoute ? (
           <DriverApp route={activeRoute} onCompleteStop={handleCompleteStop} />
@@ -346,6 +369,13 @@ export const App: React.FC = () => {
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}
+      />
+
+      {/* Modal de Carga Masiva Excel / CSV */}
+      <BulkImportModal
+        isOpen={isBulkModalOpen}
+        onClose={() => setIsBulkModalOpen(false)}
+        onImportSuccess={handleBulkImportSuccess}
       />
     </div>
   );

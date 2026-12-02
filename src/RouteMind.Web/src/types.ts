@@ -83,3 +83,23 @@ export interface LoginPayload {
   email: string;
   password: string;
 }
+
+export interface CreateOrderPayload {
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  latitude: number;
+  longitude: number;
+  weightKg: number;
+  volumeM3: number;
+  preferredDeliveryTimeStartUtc?: string | null;
+  preferredDeliveryTimeEndUtc?: string | null;
+}
+
+export interface BulkCreateOrdersResponse {
+  totalReceived: number;
+  totalImported: number;
+  totalFailed: number;
+  errors: string[];
+}
