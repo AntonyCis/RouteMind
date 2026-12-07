@@ -10,7 +10,8 @@ import type {
   CreateOrderPayload,
   BulkCreateOrdersResponse,
   UpsertVehiclePayload,
-  UpsertDriverPayload
+  UpsertDriverPayload,
+  DashboardMetrics
 } from '../types';
 import {
   INITIAL_VEHICLES,
@@ -471,6 +472,27 @@ export const api = {
         body: JSON.stringify({ status })
       });
       if (!res.ok) throw new Error('Error al actualizar estado de la ruta');
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
+
+  // 10. Métricas y Reportes
+  async getAnalyticsOverview(fromUtc?: string, toUtc?: string): Promise<DashboardMetrics | null> {
+    try {
+      const params = new URLSearchParams();
+      if (fromUtc) params.append('fromUtc', fromUtc);
+      if (toUtc) params.append('toUtc', toUtc);
+
+      const query = params.toString();
+      const url = query ? `${API_BASE_URL}/analytics/overview?${query}` : `${API_BASE_URL}/analytics/overview`;
+
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: getHeaders()
+      });
+      if (!res.ok) throw new Error('Error al obtener métricas');
       return await res.json();
     } catch {
       return null;

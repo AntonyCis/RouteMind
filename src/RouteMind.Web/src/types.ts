@@ -123,3 +123,48 @@ export interface UpsertDriverPayload {
   phone: string;
   licenseNumber: string;
 }
+
+export interface DriverPerformanceMetric {
+  driverId: string;
+  driverName: string;
+  status: Driver['status'];
+  totalRoutes: number;
+  completedRoutes: number;
+  totalDeliveriesCompleted: number;
+  totalDistanceKm: number;
+  completionRatePercent: number;
+}
+
+export interface VehicleUtilizationMetric {
+  vehicleId: string;
+  plateNumber: string;
+  model: string;
+  status: Vehicle['status'];
+  maxWeightKg: number;
+  maxVolumeM3: number;
+  assignedRoutesCount: number;
+  totalDistanceKm: number;
+  averageWeightUtilizationPercent: number;
+}
+
+export interface DashboardMetrics {
+  totalOrders: number;
+  pendingOrders: number;
+  assignedOrders: number;
+  deliveredOrders: number;
+  failedOrders: number;
+  deliveryCompletionRatePercent: number;
+  totalRoutes: number;
+  scheduledRoutes: number;
+  inProgressRoutes: number;
+  completedRoutes: number;
+  cancelledRoutes: number;
+  totalEstimatedDistanceKm: number;
+  totalEstimatedDurationMinutes: number;
+  totalWeightKg: number;
+  totalVolumeM3: number;
+  averageWeightUtilizationPercent: number;
+  averageVolumeUtilizationPercent: number;
+  driverPerformance: DriverPerformanceMetric[];
+  vehicleUtilization: VehicleUtilizationMetric[];
+}

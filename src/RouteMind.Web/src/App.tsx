@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Layers, History, Truck, ShieldCheck, Database, RefreshCw, Building2, LogOut, UserCheck } from 'lucide-react';
+import { Smartphone, Layers, History, Truck, BarChart3, ShieldCheck, Database, RefreshCw, Building2, LogOut, UserCheck } from 'lucide-react';
 import type {
   Vehicle,
   Driver,
@@ -21,11 +21,12 @@ import { DispatchDashboard } from './components/DispatchDashboard';
 import { DriverApp } from './components/DriverApp';
 import { RouteHistoryView } from './components/RouteHistoryView';
 import { FleetManagementView } from './components/FleetManagementView';
+import { AnalyticsView } from './components/AnalyticsView';
 import { AuthModal } from './components/AuthModal';
 import { BulkImportModal } from './components/BulkImportModal';
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'dispatch' | 'history' | 'fleet' | 'driver'>('dispatch');
+  const [activeTab, setActiveTab] = useState<'dispatch' | 'history' | 'fleet' | 'analytics' | 'driver'>('dispatch');
   const [vehicles, setVehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
   const [drivers, setDrivers] = useState<Driver[]>(INITIAL_DRIVERS);
   const [orders, setOrders] = useState<DeliveryOrder[]>(INITIAL_ORDERS);
@@ -439,6 +440,13 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('analytics')}
+            className={`mode-btn ${activeTab === 'analytics' ? 'mode-active' : ''}`}
+          >
+            <BarChart3 size={16} /> Métricas
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('driver')}
             className={`mode-btn ${activeTab === 'driver' ? 'mode-active' : ''}`}
           >
@@ -541,6 +549,14 @@ export const App: React.FC = () => {
             onUpdateDriver={handleUpdateDriver}
             onUpdateDriverStatus={handleUpdateDriverStatus}
             onDeleteDriver={handleDeleteDriver}
+          />
+        ) : activeTab === 'analytics' ? (
+          <AnalyticsView
+            orders={orders}
+            routes={routeHistory}
+            vehicles={vehicles}
+            drivers={drivers}
+            isApiOnline={isApiOnline}
           />
         ) : activeRoute ? (
           <DriverApp route={activeRoute} onCompleteStop={handleCompleteStop} />

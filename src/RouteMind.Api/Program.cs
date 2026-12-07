@@ -78,6 +78,7 @@ app.MapFleetEndpoints();
 app.MapOrderEndpoints();
 app.MapRoutingEndpoints();
 app.MapStorageEndpoints();
+app.MapAnalyticsEndpoints();
 app.MapSeedEndpoints();
 
 app.Run();
