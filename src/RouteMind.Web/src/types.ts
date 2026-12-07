@@ -109,3 +109,17 @@ export interface BulkCreateOrdersResponse {
   totalFailed: number;
   errors: string[];
 }
+
+export interface UpsertVehiclePayload {
+  plateNumber: string;
+  model: string;
+  maxWeightKg: number;
+  maxVolumeM3: number;
+}
+
+export interface UpsertDriverPayload {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  licenseNumber: string;
+}

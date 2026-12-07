@@ -23,6 +23,15 @@ public class Vehicle : BaseEntity, IMultiTenantEntity
         MaxVolumeM3 = maxVolumeM3;
     }
 
+    public void UpdateDetails(string plateNumber, string model, double maxWeightKg, double maxVolumeM3)
+    {
+        PlateNumber = plateNumber.ToUpperInvariant().Trim();
+        Model = model.Trim();
+        MaxWeightKg = maxWeightKg;
+        MaxVolumeM3 = maxVolumeM3;
+        MarkAsUpdated();
+    }
+
     public void UpdateStatus(VehicleStatus newStatus)
     {
         Status = newStatus;
@@ -48,6 +57,15 @@ public class Driver : BaseEntity, IMultiTenantEntity
         LastName = lastName;
         Phone = phone;
         LicenseNumber = licenseNumber;
+    }
+
+    public void UpdateDetails(string firstName, string lastName, string phone, string licenseNumber)
+    {
+        FirstName = firstName.Trim();
+        LastName = lastName.Trim();
+        Phone = phone.Trim();
+        LicenseNumber = licenseNumber.Trim();
+        MarkAsUpdated();
     }
 
     public void UpdateStatus(DriverStatus newStatus)

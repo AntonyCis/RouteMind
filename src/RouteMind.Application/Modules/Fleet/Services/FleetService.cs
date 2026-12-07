@@ -13,18 +13,24 @@ public class FleetService : IFleetService
     private readonly IApplicationDbContext _context;
     private readonly ICurrentTenantService _tenantService;
     private readonly IValidator<CreateVehicleRequest> _vehicleValidator;
+    private readonly IValidator<UpdateVehicleRequest> _updateVehicleValidator;
     private readonly IValidator<CreateDriverRequest> _driverValidator;
+    private readonly IValidator<UpdateDriverRequest> _updateDriverValidator;
 
     public FleetService(
         IApplicationDbContext context,
         ICurrentTenantService tenantService,
         IValidator<CreateVehicleRequest> vehicleValidator,
-        IValidator<CreateDriverRequest> driverValidator)
+        IValidator<UpdateVehicleRequest> updateVehicleValidator,
+        IValidator<CreateDriverRequest> driverValidator,
+        IValidator<UpdateDriverRequest> updateDriverValidator)
     {
         _context = context;
         _tenantService = tenantService;
         _vehicleValidator = vehicleValidator;
+        _updateVehicleValidator = updateVehicleValidator;
         _driverValidator = driverValidator;
+        _updateDriverValidator = updateDriverValidator;
     }
 
     public async Task<Result<VehicleDto>> RegisterVehicleAsync(CreateVehicleRequest request, CancellationToken ct = default)
@@ -42,7 +48,7 @@ public class FleetService : IFleetService
         }
 
         var normalizedPlate = request.PlateNumber.ToUpperInvariant().Trim();
-        var exists = await _context.Vehicles.AnyAsync(v => v.PlateNumber == normalizedPlate, ct);
+        var exists = await _context.Vehicles.AnyAsync(v => !v.IsDeleted && v.PlateNumber == normalizedPlate, ct);
         if (exists)
         {
             return Result<VehicleDto>.Failure($"Ya existe un vehículo registrado con la placa '{normalizedPlate}'.");
@@ -51,7 +57,7 @@ public class FleetService : IFleetService
         var vehicle = new Vehicle(
             tenantId.Value,
             normalizedPlate,
-            request.Model,
+            request.Model.Trim(),
             request.MaxWeightKg,
             request.MaxVolumeM3
         );
@@ -64,7 +70,7 @@ public class FleetService : IFleetService
 
     public async Task<Result<IReadOnlyList<VehicleDto>>> GetVehiclesAsync(VehicleStatus? statusFilter = null, CancellationToken ct = default)
     {
-        var query = _context.Vehicles.AsNoTracking();
+        var query = _context.Vehicles.AsNoTracking().Where(v => !v.IsDeleted);
 
         if (statusFilter.HasValue)
         {
@@ -79,9 +85,37 @@ public class FleetService : IFleetService
         return Result<IReadOnlyList<VehicleDto>>.Success(vehicles);
     }
 
+    public async Task<Result<VehicleDto>> UpdateVehicleAsync(Guid vehicleId, UpdateVehicleRequest request, CancellationToken ct = default)
+    {
+        var validation = await _updateVehicleValidator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+        {
+            return Result<VehicleDto>.ValidationFailure(validation.Errors.Select(e => e.ErrorMessage));
+        }
+
+        var vehicle = await _context.Vehicles.FirstOrDefaultAsync(v => v.Id == vehicleId && !v.IsDeleted, ct);
+        if (vehicle == null)
+        {
+            return Result<VehicleDto>.Failure($"Vehículo con ID '{vehicleId}' no encontrado.");
+        }
+
+        var normalizedPlate = request.PlateNumber.ToUpperInvariant().Trim();
+        var duplicatePlate = await _context.Vehicles.AnyAsync(
+            v => !v.IsDeleted && v.Id != vehicleId && v.PlateNumber == normalizedPlate, ct);
+        if (duplicatePlate)
+        {
+            return Result<VehicleDto>.Failure($"Ya existe otro vehículo registrado con la placa '{normalizedPlate}'.");
+        }
+
+        vehicle.UpdateDetails(normalizedPlate, request.Model, request.MaxWeightKg, request.MaxVolumeM3);
+        await _context.SaveChangesAsync(ct);
+
+        return Result<VehicleDto>.Success(MapToDto(vehicle));
+    }
+
     public async Task<Result<VehicleDto>> UpdateVehicleStatusAsync(Guid vehicleId, VehicleStatus newStatus, CancellationToken ct = default)
     {
-        var vehicle = await _context.Vehicles.FirstOrDefaultAsync(v => v.Id == vehicleId, ct);
+        var vehicle = await _context.Vehicles.FirstOrDefaultAsync(v => v.Id == vehicleId && !v.IsDeleted, ct);
         if (vehicle == null)
         {
             return Result<VehicleDto>.Failure($"Vehículo con ID '{vehicleId}' no encontrado.");
@@ -91,6 +125,21 @@ public class FleetService : IFleetService
         await _context.SaveChangesAsync(ct);
 
         return Result<VehicleDto>.Success(MapToDto(vehicle));
+    }
+
+    public async Task<Result> DeleteVehicleAsync(Guid vehicleId, CancellationToken ct = default)
+    {
+        var vehicle = await _context.Vehicles.FirstOrDefaultAsync(v => v.Id == vehicleId && !v.IsDeleted, ct);
+        if (vehicle == null)
+        {
+            return Result.Failure($"Vehículo con ID '{vehicleId}' no encontrado.");
+        }
+
+        vehicle.SoftDelete();
+        vehicle.MarkAsUpdated();
+        await _context.SaveChangesAsync(ct);
+
+        return Result.Success();
     }
 
     public async Task<Result<DriverDto>> RegisterDriverAsync(CreateDriverRequest request, CancellationToken ct = default)
@@ -123,7 +172,7 @@ public class FleetService : IFleetService
 
     public async Task<Result<IReadOnlyList<DriverDto>>> GetDriversAsync(DriverStatus? statusFilter = null, CancellationToken ct = default)
     {
-        var query = _context.Drivers.AsNoTracking();
+        var query = _context.Drivers.AsNoTracking().Where(d => !d.IsDeleted);
 
         if (statusFilter.HasValue)
         {
@@ -138,9 +187,29 @@ public class FleetService : IFleetService
         return Result<IReadOnlyList<DriverDto>>.Success(drivers);
     }
 
+    public async Task<Result<DriverDto>> UpdateDriverAsync(Guid driverId, UpdateDriverRequest request, CancellationToken ct = default)
+    {
+        var validation = await _updateDriverValidator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+        {
+            return Result<DriverDto>.ValidationFailure(validation.Errors.Select(e => e.ErrorMessage));
+        }
+
+        var driver = await _context.Drivers.FirstOrDefaultAsync(d => d.Id == driverId && !d.IsDeleted, ct);
+        if (driver == null)
+        {
+            return Result<DriverDto>.Failure($"Conductor con ID '{driverId}' no encontrado.");
+        }
+
+        driver.UpdateDetails(request.FirstName, request.LastName, request.Phone, request.LicenseNumber);
+        await _context.SaveChangesAsync(ct);
+
+        return Result<DriverDto>.Success(MapToDto(driver));
+    }
+
     public async Task<Result<DriverDto>> UpdateDriverStatusAsync(Guid driverId, DriverStatus newStatus, CancellationToken ct = default)
     {
-        var driver = await _context.Drivers.FirstOrDefaultAsync(d => d.Id == driverId, ct);
+        var driver = await _context.Drivers.FirstOrDefaultAsync(d => d.Id == driverId && !d.IsDeleted, ct);
         if (driver == null)
         {
             return Result<DriverDto>.Failure($"Conductor con ID '{driverId}' no encontrado.");
@@ -150,6 +219,21 @@ public class FleetService : IFleetService
         await _context.SaveChangesAsync(ct);
 
         return Result<DriverDto>.Success(MapToDto(driver));
+    }
+
+    public async Task<Result> DeleteDriverAsync(Guid driverId, CancellationToken ct = default)
+    {
+        var driver = await _context.Drivers.FirstOrDefaultAsync(d => d.Id == driverId && !d.IsDeleted, ct);
+        if (driver == null)
+        {
+            return Result.Failure($"Conductor con ID '{driverId}' no encontrado.");
+        }
+
+        driver.SoftDelete();
+        driver.MarkAsUpdated();
+        await _context.SaveChangesAsync(ct);
+
+        return Result.Success();
     }
 
     private static VehicleDto MapToDto(Vehicle v) =>

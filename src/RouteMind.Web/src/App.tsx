@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Layers, History, ShieldCheck, Database, RefreshCw, Building2, LogOut, UserCheck } from 'lucide-react';
-import type { Vehicle, Driver, DeliveryOrder, RoutePlan, RouteStop, CreateOrderPayload } from './types';
+import { Smartphone, Layers, History, Truck, ShieldCheck, Database, RefreshCw, Building2, LogOut, UserCheck } from 'lucide-react';
+import type {
+  Vehicle,
+  Driver,
+  DeliveryOrder,
+  RoutePlan,
+  RouteStop,
+  CreateOrderPayload,
+  UpsertVehiclePayload,
+  UpsertDriverPayload
+} from './types';
 import {
   INITIAL_VEHICLES,
   INITIAL_DRIVERS,
@@ -11,11 +20,12 @@ import { api, authStorage } from './services/api';
 import { DispatchDashboard } from './components/DispatchDashboard';
 import { DriverApp } from './components/DriverApp';
 import { RouteHistoryView } from './components/RouteHistoryView';
+import { FleetManagementView } from './components/FleetManagementView';
 import { AuthModal } from './components/AuthModal';
 import { BulkImportModal } from './components/BulkImportModal';
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'dispatch' | 'history' | 'driver'>('dispatch');
+  const [activeTab, setActiveTab] = useState<'dispatch' | 'history' | 'fleet' | 'driver'>('dispatch');
   const [vehicles, setVehicles] = useState<Vehicle[]>(INITIAL_VEHICLES);
   const [drivers, setDrivers] = useState<Driver[]>(INITIAL_DRIVERS);
   const [orders, setOrders] = useState<DeliveryOrder[]>(INITIAL_ORDERS);
@@ -67,6 +77,95 @@ export const App: React.FC = () => {
   const handleReopenRoute = (route: RoutePlan, targetTab: 'dispatch' | 'driver') => {
     setActiveRoute(route);
     setActiveTab(targetTab);
+  };
+
+  // CRUD Vehículos y Conductores
+  const handleCreateVehicle = async (payload: UpsertVehiclePayload) => {
+    const res = await api.createVehicle(payload);
+    if (res.success && res.data) {
+      setVehicles((prev) => [res.data!, ...prev]);
+    }
+    return { success: res.success, error: res.error };
+  };
+
+  const handleUpdateVehicle = async (id: string, payload: UpsertVehiclePayload) => {
+    const res = await api.updateVehicle(id, payload);
+    if (res.success) {
+      setVehicles((prev) =>
+        prev.map((v) =>
+          v.id === id
+            ? res.data ?? {
+                ...v,
+                plateNumber: payload.plateNumber.toUpperCase().trim(),
+                model: payload.model.trim(),
+                maxWeightKg: payload.maxWeightKg,
+                maxVolumeM3: payload.maxVolumeM3
+              }
+            : v
+        )
+      );
+    }
+    return { success: res.success, error: res.error };
+  };
+
+  const handleUpdateVehicleStatus = async (id: string, status: Vehicle['status']) => {
+    const res = await api.updateVehicleStatus(id, status);
+    if (res.success) {
+      setVehicles((prev) => prev.map((v) => (v.id === id ? res.data ?? { ...v, status } : v)));
+    }
+    return { success: res.success, error: res.error };
+  };
+
+  const handleDeleteVehicle = async (id: string) => {
+    const res = await api.deleteVehicle(id);
+    if (res.success) {
+      setVehicles((prev) => prev.filter((v) => v.id !== id));
+    }
+    return { success: res.success, error: res.error };
+  };
+
+  const handleCreateDriver = async (payload: UpsertDriverPayload) => {
+    const res = await api.createDriver(payload);
+    if (res.success && res.data) {
+      setDrivers((prev) => [res.data!, ...prev]);
+    }
+    return { success: res.success, error: res.error };
+  };
+
+  const handleUpdateDriver = async (id: string, payload: UpsertDriverPayload) => {
+    const res = await api.updateDriver(id, payload);
+    if (res.success) {
+      setDrivers((prev) =>
+        prev.map((d) =>
+          d.id === id
+            ? res.data ?? {
+                ...d,
+                firstName: payload.firstName.trim(),
+                lastName: payload.lastName.trim(),
+                phone: payload.phone.trim(),
+                licenseNumber: payload.licenseNumber.trim()
+              }
+            : d
+        )
+      );
+    }
+    return { success: res.success, error: res.error };
+  };
+
+  const handleUpdateDriverStatus = async (id: string, status: Driver['status']) => {
+    const res = await api.updateDriverStatus(id, status);
+    if (res.success) {
+      setDrivers((prev) => prev.map((d) => (d.id === id ? res.data ?? { ...d, status } : d)));
+    }
+    return { success: res.success, error: res.error };
+  };
+
+  const handleDeleteDriver = async (id: string) => {
+    const res = await api.deleteDriver(id);
+    if (res.success) {
+      setDrivers((prev) => prev.filter((d) => d.id !== id));
+    }
+    return { success: res.success, error: res.error };
   };
 
   const handleUpdateRouteStatus = async (routeId: string, newStatus: RoutePlan['status']) => {
@@ -333,6 +432,13 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('fleet')}
+            className={`mode-btn ${activeTab === 'fleet' ? 'mode-active' : ''}`}
+          >
+            <Truck size={16} /> Flota y Conductores
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('driver')}
             className={`mode-btn ${activeTab === 'driver' ? 'mode-active' : ''}`}
           >
@@ -422,6 +528,19 @@ export const App: React.FC = () => {
             onRefreshRoutes={handleRefreshRoutes}
             onReopenRoute={handleReopenRoute}
             onUpdateRouteStatus={handleUpdateRouteStatus}
+          />
+        ) : activeTab === 'fleet' ? (
+          <FleetManagementView
+            vehicles={vehicles}
+            drivers={drivers}
+            onCreateVehicle={handleCreateVehicle}
+            onUpdateVehicle={handleUpdateVehicle}
+            onUpdateVehicleStatus={handleUpdateVehicleStatus}
+            onDeleteVehicle={handleDeleteVehicle}
+            onCreateDriver={handleCreateDriver}
+            onUpdateDriver={handleUpdateDriver}
+            onUpdateDriverStatus={handleUpdateDriverStatus}
+            onDeleteDriver={handleDeleteDriver}
           />
         ) : activeRoute ? (
           <DriverApp route={activeRoute} onCompleteStop={handleCompleteStop} />

@@ -35,6 +35,26 @@ public static class FleetEndpoints
         .WithName("GetVehicles")
         .WithSummary("Listar vehículos del inquilino activo");
 
+        group.MapPut("/vehicles/{id:guid}", async (Guid id, UpdateVehicleRequest request, IFleetService service, CancellationToken ct) =>
+        {
+            var result = await service.UpdateVehicleAsync(id, request, ct);
+            if (!result.IsSuccess)
+            {
+                if (result.ValidationErrors.Count > 0)
+                {
+                    return Results.ValidationProblem(result.ValidationErrors.ToDictionary(e => "Error", _ => result.ValidationErrors.ToArray()));
+                }
+
+                return result.Error!.Contains("no encontrado", StringComparison.OrdinalIgnoreCase)
+                    ? Results.NotFound(new { error = result.Error })
+                    : Results.BadRequest(new { error = result.Error });
+            }
+
+            return Results.Ok(result.Value);
+        })
+        .WithName("UpdateVehicle")
+        .WithSummary("Actualizar datos y capacidades de un vehículo");
+
         group.MapPatch("/vehicles/{id:guid}/status", async (Guid id, UpdateVehicleStatusRequest request, IFleetService service, CancellationToken ct) =>
         {
             var result = await service.UpdateVehicleStatusAsync(id, request.Status, ct);
@@ -47,6 +67,19 @@ public static class FleetEndpoints
         })
         .WithName("UpdateVehicleStatus")
         .WithSummary("Actualizar estado de un vehículo");
+
+        group.MapDelete("/vehicles/{id:guid}", async (Guid id, IFleetService service, CancellationToken ct) =>
+        {
+            var result = await service.DeleteVehicleAsync(id, ct);
+            if (!result.IsSuccess)
+            {
+                return Results.NotFound(new { error = result.Error });
+            }
+
+            return Results.NoContent();
+        })
+        .WithName("DeleteVehicle")
+        .WithSummary("Eliminar un vehículo de la flota");
 
         // --- Conductores ---
         group.MapPost("/drivers", async (CreateDriverRequest request, IFleetService service, CancellationToken ct) =>
@@ -72,6 +105,24 @@ public static class FleetEndpoints
         .WithName("GetDrivers")
         .WithSummary("Listar conductores del inquilino activo");
 
+        group.MapPut("/drivers/{id:guid}", async (Guid id, UpdateDriverRequest request, IFleetService service, CancellationToken ct) =>
+        {
+            var result = await service.UpdateDriverAsync(id, request, ct);
+            if (!result.IsSuccess)
+            {
+                if (result.ValidationErrors.Count > 0)
+                {
+                    return Results.ValidationProblem(result.ValidationErrors.ToDictionary(e => "Error", _ => result.ValidationErrors.ToArray()));
+                }
+
+                return Results.NotFound(new { error = result.Error });
+            }
+
+            return Results.Ok(result.Value);
+        })
+        .WithName("UpdateDriver")
+        .WithSummary("Actualizar datos de un conductor");
+
         group.MapPatch("/drivers/{id:guid}/status", async (Guid id, UpdateDriverStatusRequest request, IFleetService service, CancellationToken ct) =>
         {
             var result = await service.UpdateDriverStatusAsync(id, request.Status, ct);
@@ -84,6 +135,19 @@ public static class FleetEndpoints
         })
         .WithName("UpdateDriverStatus")
         .WithSummary("Actualizar estado de un conductor");
+
+        group.MapDelete("/drivers/{id:guid}", async (Guid id, IFleetService service, CancellationToken ct) =>
+        {
+            var result = await service.DeleteDriverAsync(id, ct);
+            if (!result.IsSuccess)
+            {
+                return Results.NotFound(new { error = result.Error });
+            }
+
+            return Results.NoContent();
+        })
+        .WithName("DeleteDriver")
+        .WithSummary("Eliminar un conductor del equipo");
 
         return app;
     }

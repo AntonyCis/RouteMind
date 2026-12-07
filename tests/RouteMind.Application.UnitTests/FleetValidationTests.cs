@@ -7,13 +7,24 @@ namespace RouteMind.Application.UnitTests;
 public class FleetValidationTests
 {
     private readonly CreateVehicleRequestValidator _vehicleValidator = new();
+    private readonly UpdateVehicleRequestValidator _updateVehicleValidator = new();
     private readonly CreateDriverRequestValidator _driverValidator = new();
+    private readonly UpdateDriverRequestValidator _updateDriverValidator = new();
 
     [Fact]
     public void Vehicle_WithValidData_ShouldPassValidation()
     {
         var request = new CreateVehicleRequest("ABC-123", "Mercedes Sprinter", 2500, 15.5);
         var result = _vehicleValidator.Validate(request);
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void UpdateVehicle_WithValidData_ShouldPassValidation()
+    {
+        var request = new UpdateVehicleRequest("XYZ-999", "Ford Transit", 2000, 12.0);
+        var result = _updateVehicleValidator.Validate(request);
 
         Assert.True(result.IsValid);
     }
@@ -37,6 +48,15 @@ public class FleetValidationTests
     {
         var request = new CreateDriverRequest("Carlos", "Gómez", "+51987654321", "Q12345678");
         var result = _driverValidator.Validate(request);
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void UpdateDriver_WithValidData_ShouldPassValidation()
+    {
+        var request = new UpdateDriverRequest("Carlos", "Gómez", "+51987654321", "Q12345678");
+        var result = _updateDriverValidator.Validate(request);
 
         Assert.True(result.IsValid);
     }

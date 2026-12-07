@@ -9,6 +9,13 @@ public record CreateVehicleRequest(
     double MaxVolumeM3
 );
 
+public record UpdateVehicleRequest(
+    string PlateNumber,
+    string Model,
+    double MaxWeightKg,
+    double MaxVolumeM3
+);
+
 public record VehicleDto(
     Guid Id,
     Guid TenantId,
@@ -23,6 +30,13 @@ public record VehicleDto(
 public record UpdateVehicleStatusRequest(VehicleStatus Status);
 
 public record CreateDriverRequest(
+    string FirstName,
+    string LastName,
+    string Phone,
+    string LicenseNumber
+);
+
+public record UpdateDriverRequest(
     string FirstName,
     string LastName,
     string Phone,

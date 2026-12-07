@@ -8,7 +8,9 @@ import type {
   RegisterTenantPayload,
   LoginPayload,
   CreateOrderPayload,
-  BulkCreateOrdersResponse
+  BulkCreateOrdersResponse,
+  UpsertVehiclePayload,
+  UpsertDriverPayload
 } from '../types';
 import {
   INITIAL_VEHICLES,
@@ -141,6 +143,101 @@ export const api = {
     }
   },
 
+  async createVehicle(payload: UpsertVehiclePayload): Promise<{
+    success: boolean;
+    data?: Vehicle;
+    error?: string;
+    isOfflineFallback?: boolean;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fleet/vehicles`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || (data.errors ? Object.values(data.errors).flat().join(', ') : 'Error al crear vehículo');
+        return { success: false, error: msg };
+      }
+      return { success: true, data };
+    } catch {
+      return {
+        success: true,
+        isOfflineFallback: true,
+        data: {
+          id: `v-${Date.now()}`,
+          plateNumber: payload.plateNumber.toUpperCase().trim(),
+          model: payload.model.trim(),
+          maxWeightKg: payload.maxWeightKg,
+          maxVolumeM3: payload.maxVolumeM3,
+          status: 'Available'
+        }
+      };
+    }
+  },
+
+  async updateVehicle(id: string, payload: UpsertVehiclePayload): Promise<{
+    success: boolean;
+    data?: Vehicle;
+    error?: string;
+    isOfflineFallback?: boolean;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fleet/vehicles/${id}`, {
+        method: 'PUT',
+        headers: getHeaders(),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || (data.errors ? Object.values(data.errors).flat().join(', ') : 'Error al actualizar vehículo');
+        return { success: false, error: msg };
+      }
+      return { success: true, data };
+    } catch {
+      return { success: true, isOfflineFallback: true };
+    }
+  },
+
+  async updateVehicleStatus(id: string, status: Vehicle['status']): Promise<{
+    success: boolean;
+    data?: Vehicle;
+    error?: string;
+    isOfflineFallback?: boolean;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fleet/vehicles/${id}/status`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify({ status })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { success: false, error: data.error || 'Error al actualizar estado del vehículo' };
+      }
+      return { success: true, data };
+    } catch {
+      return { success: true, isOfflineFallback: true };
+    }
+  },
+
+  async deleteVehicle(id: string): Promise<{ success: boolean; error?: string; isOfflineFallback?: boolean }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fleet/vehicles/${id}`, {
+        method: 'DELETE',
+        headers: getHeaders()
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        return { success: false, error: data.error || 'Error al eliminar vehículo' };
+      }
+      return { success: true };
+    } catch {
+      return { success: true, isOfflineFallback: true };
+    }
+  },
+
   // 5. Conductores
   async getDrivers(): Promise<Driver[]> {
     try {
@@ -153,6 +250,101 @@ export const api = {
       return data.length > 0 ? data : INITIAL_DRIVERS;
     } catch {
       return INITIAL_DRIVERS;
+    }
+  },
+
+  async createDriver(payload: UpsertDriverPayload): Promise<{
+    success: boolean;
+    data?: Driver;
+    error?: string;
+    isOfflineFallback?: boolean;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fleet/drivers`, {
+        method: 'POST',
+        headers: getHeaders(),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || (data.errors ? Object.values(data.errors).flat().join(', ') : 'Error al registrar conductor');
+        return { success: false, error: msg };
+      }
+      return { success: true, data };
+    } catch {
+      return {
+        success: true,
+        isOfflineFallback: true,
+        data: {
+          id: `d-${Date.now()}`,
+          firstName: payload.firstName.trim(),
+          lastName: payload.lastName.trim(),
+          phone: payload.phone.trim(),
+          licenseNumber: payload.licenseNumber.trim(),
+          status: 'Available'
+        }
+      };
+    }
+  },
+
+  async updateDriver(id: string, payload: UpsertDriverPayload): Promise<{
+    success: boolean;
+    data?: Driver;
+    error?: string;
+    isOfflineFallback?: boolean;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fleet/drivers/${id}`, {
+        method: 'PUT',
+        headers: getHeaders(),
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        const msg = data.error || (data.errors ? Object.values(data.errors).flat().join(', ') : 'Error al actualizar conductor');
+        return { success: false, error: msg };
+      }
+      return { success: true, data };
+    } catch {
+      return { success: true, isOfflineFallback: true };
+    }
+  },
+
+  async updateDriverStatus(id: string, status: Driver['status']): Promise<{
+    success: boolean;
+    data?: Driver;
+    error?: string;
+    isOfflineFallback?: boolean;
+  }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fleet/drivers/${id}/status`, {
+        method: 'PATCH',
+        headers: getHeaders(),
+        body: JSON.stringify({ status })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { success: false, error: data.error || 'Error al actualizar estado del conductor' };
+      }
+      return { success: true, data };
+    } catch {
+      return { success: true, isOfflineFallback: true };
+    }
+  },
+
+  async deleteDriver(id: string): Promise<{ success: boolean; error?: string; isOfflineFallback?: boolean }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/fleet/drivers/${id}`, {
+        method: 'DELETE',
+        headers: getHeaders()
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        return { success: false, error: data.error || 'Error al eliminar conductor' };
+      }
+      return { success: true };
+    } catch {
+      return { success: true, isOfflineFallback: true };
     }
   },
 
