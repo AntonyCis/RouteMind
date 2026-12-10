@@ -1,17 +1,25 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: RouteMind - Serverless Logistics & Delivery API (.NET 11 on AWS Lambda)
+Description: RouteMind - SaaS Logístico (.NET 11 Serverless + S3 + CloudFront Free Tier)
+
+Parameters:
+  DatabaseConnectionString:
+    Type: String
+    NoEcho: true
+    Description: Cadena de conexión PostgreSQL + PostGIS (ej. Neon Free Tier o AWS RDS db.t4g.micro)
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 32
+    Description: Clave secreta para firmar tokens JWT (mínimo 32 caracteres)
 
 Globals:
   Function:
     Timeout: 30
     MemorySize: 512
-    Runtime: dotnet8 # Will map to custom runtime / dotnet11 native AOT or container
-    Environment:
-      Variables:
-        ASPNETCORE_ENVIRONMENT: Production
 
 Resources:
+  # 1. API Gateway HTTP API (Más barata y rápida que REST API; 1M requests/mes gratis por 12 meses)
   RouteMindHttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -22,18 +30,36 @@ Resources:
           - GET
           - POST
           - PUT
+          - PATCH
           - DELETE
           - OPTIONS
         AllowHeaders:
           - Content-Type
           - Authorization
-          - X-Tenant-ID
+          - X-Tenant-Id
+          - X-Tenant-Slug
 
+  # 2. Backend .NET 11 en AWS Lambda (provided.al2023 self-contained = $0 en reposo)
   RouteMindFunction:
     Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
     Properties:
-      CodeUri: ../../src/RouteMind.Api/
-      Handler: RouteMind.Api
+      CodeUri: ../../
+      Handler: bootstrap
+      Runtime: provided.al2023
+      Architectures:
+        - x86_64
+      Environment:
+        Variables:
+          ASPNETCORE_ENVIRONMENT: Production
+          ConnectionStrings__DefaultConnection: !Ref DatabaseConnectionString
+          Jwt__Secret: !Ref JwtSecret
+          AWS__BucketName: !Ref DeliveryProofsBucket
+          AWS__Region: !Ref AWS::Region
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref DeliveryProofsBucket
       Events:
         ProxyApiRoot:
           Type: HttpApi
@@ -48,6 +74,7 @@ Resources:
             Path: /{proxy+}
             Method: ANY
 
+  # 3. Bucket S3 para Fotos de Entrega y Firmas (Presigned URLs directo desde el navegador)
   DeliveryProofsBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -57,8 +84,97 @@ Resources:
         BlockPublicPolicy: true
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedHeaders:
+              - "*"
+            AllowedMethods:
+              - GET
+              - PUT
+              - HEAD
+            AllowedOrigins:
+              - "*"
+            MaxAge: 3600
+
+  # 4. Bucket S3 + CloudFront para el Frontend React (1 TB/mes gratis para siempre)
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "routemind-web-${AWS::AccountId}-${AWS::Region}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "routemind-oac-${AWS::StackName}"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: S3Origin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !Ref FrontendOriginAccessControl
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          ForwardedValues:
+            QueryString: false
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
 
 Outputs:
   ApiEndpoint:
-    Description: HTTP API endpoint URL
+    Description: URL pública de la API .NET 11 en AWS Lambda
     Value: !Sub "https://${RouteMindHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  FrontendUrl:
+    Description: URL pública del Frontend React en CloudFront (HTTPS)
+    Value: !Sub "https://${FrontendDistribution.DomainName}"
+  FrontendBucketName:
+    Description: Nombre del Bucket S3 donde subir dist/ del frontend
+    Value: !Ref FrontendBucket
+  ProofsBucketName:
+    Description: Nombre del Bucket S3 para pruebas de entrega (PoD)
+    Value: !Ref DeliveryProofsBucket

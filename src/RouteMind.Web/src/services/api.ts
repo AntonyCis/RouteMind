@@ -19,7 +19,8 @@ import {
   INITIAL_ORDERS
 } from '../mockData';
 
-const API_BASE_URL = '/api/v1';
+const API_ROOT = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+const API_BASE_URL = `${API_ROOT}/api/v1`;
 export const DEFAULT_TENANT_ID = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
 
 // Gestión de sesión en localStorage
@@ -107,10 +108,9 @@ export const api = {
   // 2. Verificación de salud de la API
   async checkHealth(): Promise<{ isOnline: boolean; version?: string }> {
     try {
-      const res = await fetch('/', { method: 'GET' });
+      const res = await fetch(`${API_ROOT}/health`, { method: 'GET' });
       if (!res.ok) return { isOnline: false };
-      const data = await res.json();
-      return { isOnline: true, version: data.version || '1.0.0' };
+      return { isOnline: true, version: '1.0.0' };
     } catch {
       return { isOnline: false };
     }

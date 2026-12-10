@@ -13,6 +13,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
+// Enable AWS Lambda hosting (only activates in AWS Lambda; Kestrel runs locally)
+builder.Services.AddAWSLambdaHosting(LambdaEventSource.HttpApi);
+
 // Add JWT Authentication
 var jwtSecret = builder.Configuration["Jwt:Secret"] ?? "RouteMind_Super_Secret_Key_For_Jwt_Auth_2026_Development_Key_Min_32_Bytes!";
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "RouteMind";
@@ -44,12 +47,22 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddCors(options =>
 {
+    var allowedOrigin = builder.Configuration["Cors:AllowedOrigin"];
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "http://localhost:3000")
-              .AllowAnyMethod()
-              .AllowAnyHeader()
-              .AllowCredentials();
+        if (!string.IsNullOrWhiteSpace(allowedOrigin) && allowedOrigin != "*")
+        {
+            policy.WithOrigins("http://localhost:5173", "http://localhost:3000", allowedOrigin)
+                  .AllowAnyMethod()
+                  .AllowAnyHeader()
+                  .AllowCredentials();
+        }
+        else
+        {
+            policy.AllowAnyOrigin()
+                  .AllowAnyMethod()
+                  .AllowAnyHeader();
+        }
     });
 });
 
